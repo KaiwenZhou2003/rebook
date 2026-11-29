@@ -50,7 +50,9 @@ function coverHTML(b) {
   return `<div class="cover">${fallback}</div>`;
 }
 
-const wereadURL = (b) => `https://weread.qq.com/web/search/books?keyword=${encodeURIComponent(b.title)}`;
+const wereadURL = (b) => (b.weread && b.weread.reader_link) ||
+  `https://weread.qq.com/web/search/books?keyword=${encodeURIComponent(b.title)}`;
+const wereadPct = (w) => (w && w.progress != null ? `${w.progress}%` : "");
 const doubanURL = (b) =>
   b.douban_url || (b.meta && b.meta.douban_url) ||
   `https://search.douban.com/book/subject_search?search_text=${encodeURIComponent(b.title + " " + (b.author || "").split(/[（(]/)[0])}&cat=1001`;
@@ -705,7 +707,7 @@ async function renderShelf() {
 
   $app.innerHTML = `
     ${rev ? `<div class="review-card">
-        <div class="lbl">今日回顾 · 来自《${esc(rev.book_title)}》</div>
+        <div class="lbl">${rev.kind === "weread" ? "今日回顾 · 你在微信读书划过的一句" : "今日回顾"} · 来自《${esc(rev.book_title)}》</div>
         <h3>${esc(rev.idea.title)}</h3>
         <p>${esc(rev.idea.idea)}</p>
         ${rev.idea.hook ? `<div class="hook">💡 ${esc(rev.idea.hook)}</div>` : ""}
@@ -717,10 +719,12 @@ async function renderShelf() {
           `<button data-f="${k}" class="${shelfFilter === k ? "active" : ""}">${v} ${counts[k] || ""}</button>`).join("")}
       </div>
       <div style="display:flex;gap:8px">
+        <button class="btn" id="btn-weread" title="导入微信读书的书架、阅读进度和划线">📗 微信读书</button>
         <button class="btn" id="btn-add">＋ 手动添加</button>
         <label class="btn">导入 EPUB<input type="file" accept=".epub" id="epub-import" hidden /></label>
       </div>
     </div>
+    <div id="wr-shelf-bar"></div>
     <form class="add-form" id="add-form" hidden>
       <input name="title" placeholder="书名（必填）" required />
       <input name="author" placeholder="作者" />
@@ -733,6 +737,8 @@ async function renderShelf() {
   document.querySelectorAll("[data-f]").forEach((b) =>
     b.addEventListener("click", () => { shelfFilter = b.dataset.f; renderShelf(); })
   );
+  document.getElementById("btn-weread").addEventListener("click", openWeread);
+  wereadBar();
   const form = document.getElementById("add-form");
   document.getElementById("btn-add").addEventListener("click", () => { form.hidden = !form.hidden; form.title.focus(); });
   form.addEventListener("submit", async (e) => {
@@ -761,7 +767,7 @@ function shelfItemHTML(b) {
     ${coverHTML(b)}
     <div class="t">${esc(b.title)}</div>
     <div class="a">${esc(b.author)}</div>
-    <div class="s"><span class="tag">${STATUS[b.status]}</span>${d ? `<span class="tag ${d[1]}">${d[0]}</span>` : ""}${b.read_pct != null ? `<span class="tag" title="原文阅读进度">原文 ${pctText(b.read_pct)}</span>` : ""}</div>
+    <div class="s"><span class="tag">${STATUS[b.status]}</span>${d ? `<span class="tag ${d[1]}">${d[0]}</span>` : ""}${b.read_pct != null ? `<span class="tag" title="原文阅读进度">原文 ${pctText(b.read_pct)}</span>` : ""}${wereadPct(b.weread) ? `<span class="tag wr" title="微信读书阅读进度">微信读书 ${wereadPct(b.weread)}</span>` : ""}</div>
   </a>`;
 }
 
@@ -796,7 +802,7 @@ async function renderBook(id) {
             ? `<select id="status">${Object.entries(STATUS).map(([k, v]) =>
                 `<option value="${k}" ${b.status === k ? "selected" : ""}>${v}</option>`).join("")}</select>`
             : `<button class="btn small primary" id="to-shelf">＋ 加入书架</button>`}
-          <a class="btn small" href="${wereadURL(b)}" target="_blank" rel="noopener">在微信读书读原文</a>
+          <a class="btn small" href="${wereadURL(b)}" target="_blank" rel="noopener">${b.weread && b.weread.reader_link ? "在微信读书打开" : "在微信读书读原文"}</a>
           <a class="btn small" href="${doubanURL(b)}" target="_blank" rel="noopener">豆瓣</a>
           ${videoMenuHTML(b, false)}
           ${b.digest_status === "ready" ? `<button class="btn small ghost" id="regen">重新生成解读</button>` : ""}
@@ -816,13 +822,21 @@ async function renderBook(id) {
           <span>累计读了 ${fmtDur(b.reading.seconds)}${b.reading.days > 1 ? `，${b.reading.days} 天` : ""}</span>
           <span>上次 ${fmtAgo(b.reading.updated_at)}</span>
         </div>` : ""}
+        ${b.weread ? `<div class="read-info wr-info">
+          ${b.weread.progress != null ? `<div class="ri-bar"><i style="width:${Math.min(100, b.weread.progress)}%"></i></div>` : ""}
+          <span>微信读书${b.weread.finished ? " <b>已读完</b>" : b.weread.progress != null ? ` 读到 <b>${b.weread.progress}%</b>` : ""}</span>
+          ${b.weread.reading_seconds ? `<span>累计读了 ${fmtDur(b.weread.reading_seconds)}</span>` : ""}
+          ${b.weread.last_read ? `<span>上次 ${fmtAgo(b.weread.last_read)}</span>` : ""}
+        </div>` : ""}
       </div>
     </div>
     ${b.has_epub && b.digest_status === "ready" && b.digest_source !== "epub"
       ? `<div class="epub-hint">原文已导入。现在这份解读是根据 AI 的记忆生成的，基于原文重新生成会更准确（书越厚越久，约 5~10 分钟）。
           <button class="btn small primary" id="regen-epub">基于原文重新生成</button></div>` : ""}
+    <div id="wr-notes"></div>
     <div id="digest-area"></div>`;
 
+  if (b.weread) renderWereadNotes(b);
   const statusSel = document.getElementById("status");
   if (statusSel) statusSel.addEventListener("change", async (e) => {
     await api(`/api/books/${id}`, { method: "PATCH", json: { status: e.target.value } });
@@ -1355,6 +1369,127 @@ document.getElementById("banner-setup").addEventListener("click", openSettings);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !document.getElementById("settings").hidden) document.getElementById("set-close").click();
 });
+
+// ------------------------------------------------------------ 微信读书
+let wrTimer = null;
+
+function wereadResultText(r) {
+  if (!r) return "";
+  const parts = [`新增 ${r.added} 本`, `更新 ${r.updated} 本`, `共 ${r.notes} 条划线和想法`];
+  if (r.ignored) parts.push(`${r.ignored} 本你移出过书架，已跳过`);
+  return parts.join("，") + (r.error_count ? `；${r.error_count} 本没取全` : "");
+}
+
+// 书架顶部的同步进度条；同步结束后刷新书架
+async function wereadBar() {
+  const bar = document.getElementById("wr-shelf-bar");
+  if (!bar) return;
+  let st;
+  try { st = await api("/api/weread"); } catch { return; }
+  const s = st.sync || {};
+  if (s.running) {
+    const pct = s.total ? Math.round((s.done / s.total) * 100) : 0;
+    bar.innerHTML = `<div class="wr-bar"><span class="spinner small"></span>
+      <span>同步微信读书：${esc(s.stage || "")}${s.total ? `（${s.done}/${s.total}）` : ""}</span>
+      <div class="ri-bar"><i style="width:${pct}%"></i></div></div>`;
+    clearTimeout(wrTimer);
+    wrTimer = setTimeout(wereadBar, 1000);
+  } else if (bar.dataset.wasRunning) {
+    delete bar.dataset.wasRunning;
+    bar.innerHTML = "";
+    if (s.error) toast(s.error, true);
+    else { toast(`微信读书同步完成：${wereadResultText(s.result)}`); renderShelf(); }
+    return;
+  } else bar.innerHTML = "";
+  if (s.running) bar.dataset.wasRunning = "1";
+}
+
+async function startWereadSync() {
+  await api("/api/weread/sync", { method: "POST" });
+  if (!location.hash.startsWith("#/shelf")) location.hash = "#/shelf";
+  else wereadBar();
+}
+
+async function openWeread() {
+  const $s = document.getElementById("settings");
+  let st;
+  try { st = await api("/api/weread"); } catch (e) { toast(e.message, true); return; }
+  const last = st.last && st.last.last_sync
+    ? `上次同步：${fmtAgo(st.last.last_sync)}。${esc(wereadResultText(st.last.result))}` : "还没有同步过。";
+  $s.innerHTML = `<div class="modal" role="dialog" aria-label="微信读书">
+    <div class="m-head"><h2>微信读书</h2><button class="btn small ghost" id="set-close">✕</button></div>
+    ${st.connected ? `
+      <div class="m-cur">已连接<span class="muted">（API Key ${esc(st.key_masked)}）</span></div>
+      <p class="m-line">${last}</p>
+      <div class="m-foot">
+        <button class="btn ghost danger" id="wr-off">断开连接</button>
+        <button class="btn primary" id="wr-sync" ${st.sync && st.sync.running ? "disabled" : ""}>${st.sync && st.sync.running ? "正在同步…" : "立即同步"}</button>
+      </div>` : `
+      <ol class="wr-steps">
+        <li>打开 <a href="${esc(st.key_page)}" target="_blank" rel="noopener">微信读书官方的 API Key 页面</a>，用微信扫码登录。</li>
+        <li>复制页面上 <code>wrk-</code> 开头的 API Key，粘贴到下面。</li>
+      </ol>
+      <input id="wr-key" type="password" autocomplete="off" spellcheck="false" placeholder="wrk-…" />
+      <div class="m-line" id="wr-line"></div>
+      <div class="m-foot"><span></span><button class="btn primary" id="wr-connect">连接并同步</button></div>`}
+    <p class="muted m-note">会导入书架上的书、阅读进度和时长、你的划线和想法；拿不到书的正文（想读原文请导入 EPUB）。
+      Key 只保存在你电脑上，只发给微信读书。从书架移除的书，下次同步不会再导回来。</p>
+  </div>`;
+  $s.hidden = false;
+  const close = () => { $s.hidden = true; $s.innerHTML = ""; };
+  document.getElementById("set-close").addEventListener("click", close);
+  $s.addEventListener("click", (e) => { if (e.target === $s) close(); }, { once: true });
+
+  const $connect = document.getElementById("wr-connect");
+  if ($connect) {
+    const $key = document.getElementById("wr-key"), $line = document.getElementById("wr-line");
+    $key.focus();
+    $connect.addEventListener("click", async () => {
+      $connect.disabled = true;
+      $line.innerHTML = `<span class="spinner small"></span>正在向微信读书验证 Key…`;
+      try {
+        const r = await api("/api/weread/key", { json: { key: $key.value.trim() } });
+        const v = r.verify || {};
+        $line.innerHTML = `<span class="ok">✓ 连接成功</span>${v.notes != null ? `，你有 ${v.note_books} 本书共 ${v.notes} 条笔记` : ""}，开始同步…`;
+        await startWereadSync();
+        setTimeout(close, 900);
+      } catch (e) { $connect.disabled = false; $line.innerHTML = `<span class="bad">✗ ${esc(e.message)}</span>`; }
+    });
+  }
+  const $sync = document.getElementById("wr-sync");
+  if ($sync) $sync.addEventListener("click", async () => {
+    try { await startWereadSync(); close(); } catch (e) { toast(e.message, true); }
+  });
+  const $off = document.getElementById("wr-off");
+  if ($off) $off.addEventListener("click", async () => {
+    if (!confirm("断开后不再同步，已经导入的书和划线会保留。确定断开吗？")) return;
+    await api("/api/weread/key", { method: "DELETE" });
+    close();
+    toast("已断开微信读书");
+  });
+}
+
+async function renderWereadNotes(b) {
+  const box = document.getElementById("wr-notes");
+  let notes;
+  try { notes = await api(`/api/books/${b.id}/weread-notes`); } catch { return; }
+  if (!box || !notes.length) return;
+  const groups = [];
+  for (const n of notes) {
+    const key = n.chapter_title || "其他";
+    if (!groups.length || groups[groups.length - 1].title !== key) groups.push({ title: key, items: [] });
+    groups[groups.length - 1].items.push(n);
+  }
+  const marks = notes.filter((n) => n.kind === "mark").length, thoughts = notes.length - marks;
+  box.innerHTML = `<details class="wr-notes" ${b.digest_status === "ready" ? "" : "open"}>
+    <summary><b>我在微信读书的划线</b><span class="muted">　${marks ? `${marks} 条划线` : ""}${marks && thoughts ? " · " : ""}${thoughts ? `${thoughts} 条想法` : ""}</span></summary>
+    ${groups.map((g) => `<div class="wr-ch"><h4>${esc(g.title)}</h4>
+      ${g.items.map((n) => `<div class="wr-item">
+        ${n.mark_text ? `<blockquote>${esc(n.mark_text)}</blockquote>` : ""}
+        ${n.content ? `<div class="wr-thought">💭 ${esc(n.content)}</div>` : ""}
+      </div>`).join("")}</div>`).join("")}
+  </details>`;
+}
 
 // ------------------------------------------------------------ 读原文：分页阅读器
 const RD_THEMES = [["paper", "纸张"], ["white", "白色"], ["green", "护眼"], ["dark", "夜间"]];

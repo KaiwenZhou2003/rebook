@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 import httpx
 from pydantic import BaseModel
 
-from . import book as bookfmt, covers, db, demo, douban, llm, providers, retrieval
+from . import book as bookfmt, covers, db, demo, douban, llm, providers, retrieval, weread
 from .domains import BY_ID as DOMAIN_BY_ID, DOMAINS
 from .epub import parse_epub
 
@@ -103,7 +103,9 @@ def usage():
 # 豆瓣图片有防盗链，浏览器直接引用会失败；由本地服务带上 Referer 去取，并缓存到硬盘
 COVER_DIR = db.DATA_DIR / "covers"
 COVER_DIR.mkdir(exist_ok=True)
-COVER_HOSTS = ("doubanio.com", "covers.openlibrary.org", "archive.org")
+COVER_HOSTS = ("doubanio.com", "covers.openlibrary.org", "archive.org",
+               "weread.qq.com", "wfqqreader-1252317822.image.myqcloud.com")
+DOMESTIC_COVER_HOSTS = ("doubanio.com", "weread.qq.com", "myqcloud.com")
 
 
 @app.get("/api/cover")
@@ -114,9 +116,10 @@ async def cover(url: str):
     path = COVER_DIR / (hashlib.sha1(url.encode()).hexdigest() + ".jpg")
     if not path.exists():
         douban = host.endswith("doubanio.com")
+        domestic = any(host == h or host.endswith("." + h) for h in DOMESTIC_COVER_HOSTS)
         try:
             async with httpx.AsyncClient(
-                trust_env=not douban, timeout=15, follow_redirects=True,
+                trust_env=not domestic, timeout=15, follow_redirects=True,
                 headers={"User-Agent": "Mozilla/5.0", **({"Referer": "https://book.douban.com/"} if douban else {})},
             ) as client:
                 r = await client.get(url)
@@ -590,18 +593,69 @@ def start_digest(bid: int):
 
 @app.get("/api/review")
 def review():
-    """每日回顾：从已解读的书里挑一个观点，同一天固定不变。"""
-    pool = []
+    """每日回顾：从已解读的书里挑一个观点，或者从微信读书里你划过的句子里挑一句，同一天固定不变。"""
+    pool, marks = [], []
     for b in db.list_books():
-        if b["digest_status"] != "ready":
-            continue
-        full = db.get_book(b["id"])
-        for idea in (full.get("digest") or {}).get("key_ideas", []):
-            pool.append({"book_id": b["id"], "book_title": b["title"], "idea": idea})
-    if not pool:
-        return None
+        if b["digest_status"] == "ready":
+            full = db.get_book(b["id"])
+            for idea in (full.get("digest") or {}).get("key_ideas", []):
+                pool.append({"book_id": b["id"], "book_title": b["title"], "idea": idea})
+        if b.get("weread_id"):
+            for n in db.list_weread_notes(b["id"]):
+                text = (n["mark_text"] or "").strip()
+                if 12 <= len(text) <= 300:
+                    marks.append({"book_id": b["id"], "book_title": b["title"], "kind": "weread", "idea": {
+                        "title": n["chapter_title"] or "你在微信读书划过的一句", "idea": text,
+                        "hook": (n["content"] or "").strip()}})
     rnd = random.Random(time.strftime("%Y-%m-%d"))
-    return rnd.choice(pool)
+    if marks and (not pool or rnd.random() < 0.5):
+        pool = marks
+    return rnd.choice(pool) if pool else None
+
+
+# ---------------------------------------------------------------- 微信读书
+@app.get("/api/weread")
+def weread_status():
+    return weread.status()
+
+
+class WereadKeyIn(BaseModel):
+    key: str
+
+
+@app.post("/api/weread/key")
+def weread_connect(body: WereadKeyIn):
+    key = body.key.strip()
+    if not key:
+        raise HTTPException(400, "请粘贴微信读书的 API Key")
+    if not key.startswith("wrk-"):
+        raise HTTPException(400, "这不像微信读书的 API Key（应该以 wrk- 开头）")
+    try:
+        info = weread.verify(key)
+    except weread.WereadError as e:
+        raise HTTPException(400, str(e))
+    weread.save_key(key)
+    return {**weread.status(), "verify": info}
+
+
+@app.delete("/api/weread/key")
+def weread_disconnect():
+    weread.save_key(None)
+    return weread.status()
+
+
+@app.post("/api/weread/sync")
+def weread_sync():
+    try:
+        weread.start_sync()
+    except weread.WereadError as e:
+        raise HTTPException(400, str(e))
+    return weread.status()
+
+
+@app.get("/api/books/{bid}/weread-notes")
+def weread_notes(bid: int):
+    return db.list_weread_notes(bid)
 
 
 # ---------------------------------------------------------------- 领域书单

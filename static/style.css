@@ -888,3 +888,18 @@ body.chat-open.chat-push .rd { right: var(--chat-w, 440px); }
 .rd-stage.hv-prev .rd-nav.prev:not(:disabled), .rd-stage.hv-next .rd-nav.next:not(:disabled) { opacity: 1; color: var(--rd-fg); background: var(--rd-hover); }
 .rd-foot { border-top: 0; }
 .rd-top { border-bottom: 0; }
+
+/* 微信读书 */
+.tag.wr { background: #e8f2ec; color: #2c6e49; }
+.wr-bar { display: flex; align-items: center; gap: 10px; margin: 12px 0; padding: 10px 14px; border-radius: 10px;
+  background: var(--accent-soft); color: var(--accent); font-size: 14px; flex-wrap: wrap; }
+.wr-bar .ri-bar { flex: 1; min-width: 120px; }
+.wr-steps { margin: 6px 0 12px; padding-left: 20px; line-height: 1.9; color: var(--ink-2); }
+.wr-steps code { background: rgba(0,0,0,.06); padding: 1px 5px; border-radius: 4px; }
+.wr-notes { margin: 18px 0; padding: 14px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.wr-notes summary { cursor: pointer; font-family: var(--serif); font-size: 17px; }
+.wr-ch h4 { margin: 18px 0 6px; font-size: 14px; color: var(--ink-3); font-weight: 600; }
+.wr-item { margin: 8px 0 12px; }
+.wr-item blockquote { margin: 0; padding: 4px 0 4px 12px; border-left: 3px solid #9cc5ac; color: var(--ink); line-height: 1.8; white-space: pre-wrap; }
+.wr-thought { margin: 6px 0 0 15px; color: var(--ink-2); font-size: 14px; line-height: 1.7; white-space: pre-wrap; }
+

@@ -30,6 +30,24 @@ CREATE TABLE IF NOT EXISTS books (
     added_at REAL,
     updated_at REAL
 );
+CREATE TABLE IF NOT EXISTS weread_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    book_id INTEGER NOT NULL,
+    note_id TEXT NOT NULL,                -- 微信读书的 bookmarkId / reviewId
+    kind TEXT NOT NULL,                   -- mark 划线 / review 想法或点评
+    chapter_uid INTEGER,
+    chapter_idx INTEGER,
+    chapter_title TEXT DEFAULT '',
+    mark_text TEXT DEFAULT '',            -- 划线原文（想法对应的原文）
+    content TEXT DEFAULT '',              -- 想法内容
+    pos INTEGER DEFAULT 0,                -- 在章节里的位置，用来排序
+    created_at REAL,
+    UNIQUE(book_id, note_id)
+);
+CREATE INDEX IF NOT EXISTS idx_weread_notes_book ON weread_notes(book_id);
+CREATE TABLE IF NOT EXISTS weread_ignored (
+    weread_id TEXT PRIMARY KEY            -- 用户从书架移除过的微信读书书籍，同步时不再导入
+);
 CREATE TABLE IF NOT EXISTS domain_lists (
     domain TEXT PRIMARY KEY,
     status TEXT DEFAULT 'none',            -- none / generating / ready / error
@@ -106,6 +124,9 @@ def init():
         if "on_shelf" not in cols:
             # 0 = 只是点进去看过概览，还没加入书架
             c.execute("ALTER TABLE books ADD COLUMN on_shelf INTEGER DEFAULT 1")
+        if "weread_id" not in cols:
+            c.execute("ALTER TABLE books ADD COLUMN weread_id TEXT DEFAULT ''")
+            c.execute("ALTER TABLE books ADD COLUMN weread_json TEXT DEFAULT ''")
         if "provider" not in {r[1] for r in c.execute("PRAGMA table_info(usage_log)")}:
             c.execute("ALTER TABLE usage_log ADD COLUMN provider TEXT DEFAULT ''")
             c.execute("UPDATE usage_log SET provider='zhipu' WHERE model LIKE 'glm%'")
@@ -123,6 +144,7 @@ def init():
 def row_to_book(r: sqlite3.Row, with_digest: bool = False) -> dict:
     b = dict(r)
     b["meta"] = json.loads(b.pop("meta_json") or "{}")
+    b["weread"] = json.loads(b.pop("weread_json", "") or "null")
     digest = b.pop("digest_json")
     if with_digest:
         b["digest"] = json.loads(digest) if digest else None
@@ -165,6 +187,7 @@ def add_book(title, author="", original_title="", year="", meta=None, cover_url=
 ALLOWED_FIELDS = {
     "status", "note", "has_epub", "epub_chars", "digest_status", "digest_source",
     "digest_json", "digest_error", "cover_url", "title", "author", "on_shelf",
+    "weread_id", "weread_json",
 }
 
 
@@ -180,6 +203,10 @@ def update_book(book_id: int, **fields):
 
 def delete_book(book_id: int):
     with conn() as c:
+        r = c.execute("SELECT weread_id FROM books WHERE id=?", (book_id,)).fetchone()
+        if r and r["weread_id"]:  # 下次同步微信读书时不要再把它导回来
+            c.execute("INSERT OR IGNORE INTO weread_ignored (weread_id) VALUES (?)", (r["weread_id"],))
+        c.execute("DELETE FROM weread_notes WHERE book_id=?", (book_id,))
         c.execute("DELETE FROM books WHERE id=?", (book_id,))
         c.execute("DELETE FROM book_chat WHERE book_id=?", (book_id,))
         c.execute("DELETE FROM reading WHERE book_id=?", (book_id,))
@@ -342,3 +369,41 @@ def save_reading(book_id: int, ch: int, b: int, pct: float, seconds: int):
                 "ON CONFLICT(book_id, day) DO UPDATE SET seconds=reading_log.seconds+excluded.seconds",
                 (book_id, day, seconds),
             )
+
+
+# ---------------------------------------------------------------- 微信读书
+def weread_index() -> dict[str, dict]:
+    """已关联微信读书的书：weread_id → 书。"""
+    with conn() as c:
+        rows = c.execute("SELECT * FROM books WHERE weread_id != ''").fetchall()
+    return {r["weread_id"]: row_to_book(r) for r in rows}
+
+
+def weread_ignored() -> set[str]:
+    with conn() as c:
+        return {r[0] for r in c.execute("SELECT weread_id FROM weread_ignored")}
+
+
+def replace_weread_notes(book_id: int, notes: list[dict]):
+    with conn() as c:
+        c.execute("DELETE FROM weread_notes WHERE book_id=?", (book_id,))
+        c.executemany(
+            "INSERT OR REPLACE INTO weread_notes (book_id, note_id, kind, chapter_uid, chapter_idx, chapter_title, "
+            "mark_text, content, pos, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            [(book_id, n["note_id"], n["kind"], n.get("chapter_uid"), n.get("chapter_idx"), n.get("chapter_title", ""),
+              n.get("mark_text", ""), n.get("content", ""), n.get("pos", 0), n.get("created_at")) for n in notes],
+        )
+
+
+def list_weread_notes(book_id: int) -> list[dict]:
+    with conn() as c:
+        rows = c.execute(
+            "SELECT * FROM weread_notes WHERE book_id=? ORDER BY COALESCE(chapter_idx, 1e9), pos, created_at",
+            (book_id,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def weread_note_counts() -> dict[int, int]:
+    with conn() as c:
+        return {r[0]: r[1] for r in c.execute("SELECT book_id, COUNT(*) FROM weread_notes GROUP BY book_id")}
