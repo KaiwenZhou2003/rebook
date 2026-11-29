@@ -1,6 +1,6 @@
-"""Mac 应用入口：在后台启动本地服务，再用原生窗口打开界面。
+"""桌面应用入口（Mac / Windows）：在后台启动本地服务，再用原生窗口打开界面。
 
-打包：scripts/build_mac.sh
+打包：scripts/build_mac.sh（Mac）、scripts/build_windows.ps1（Windows）
 直接试运行：.venv/bin/python launcher.py
 """
 import socket

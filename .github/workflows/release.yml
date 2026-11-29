@@ -1,0 +1,119 @@
+# 发布新版本：推一个 v 开头的标签（例如 git tag v1.2.0 && git push origin v1.2.0），
+# GitHub 会在云端分别打出 Mac 的 dmg 和 Windows 的安装程序，自动试运行一次，再上传到 Release。
+# 也可以在仓库的 Actions 页面手动运行，填版本号（例如 1.2.0）。
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "版本号，例如 1.2.0"
+        required: true
+
+env:
+  RAW_VERSION: ${{ inputs.version || github.ref_name }}
+
+jobs:
+  build-mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build dmg
+        run: |
+          VERSION="${RAW_VERSION#v}"
+          python3 -m venv .venv
+          scripts/build_mac.sh "$VERSION"
+      - name: Smoke test
+        run: |
+          set -x
+          hdiutil attach -nobrowse -readonly dist/*.dmg -mountpoint "$RUNNER_TEMP/rb"
+          export REBOOK_DATA_DIR="$RUNNER_TEMP/rbdata"
+          "$RUNNER_TEMP/rb/rebook.app/Contents/MacOS/rebook" &
+          PID=$!
+          for i in $(seq 60); do curl -sf http://127.0.0.1:18790/api/status && break; sleep 1; done
+          curl -sf http://127.0.0.1:18790/api/books | grep -q '"id"'
+          sleep 5
+          cat "$REBOOK_DATA_DIR/logs/rebook.log"
+          kill -0 "$PID"
+          if grep -q Traceback "$REBOOK_DATA_DIR/logs/rebook.log"; then exit 1; fi
+          kill "$PID"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac
+          path: dist/*.dmg
+
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build installer
+        run: |
+          $version = $env:RAW_VERSION -replace '^v', ''
+          python -m venv .venv
+          scripts\build_windows.ps1 $version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Smoke test
+        run: |
+          $setup = Get-ChildItem dist\*-setup.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/CURRENTUSER", "/NORESTART" -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\rebook\rebook.exe"
+          if (-not (Test-Path $exe)) { throw "安装后没找到 $exe" }
+          $env:REBOOK_DATA_DIR = "$env:RUNNER_TEMP\rbdata"
+          $log = "$env:REBOOK_DATA_DIR\logs\rebook.log"
+          $p = Start-Process $exe -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 90; $i++) {
+            try { Invoke-RestMethod http://127.0.0.1:18790/api/status | Out-Host; $ok = $true; break } catch { Start-Sleep 1 }
+          }
+          if (-not $ok) { Get-Content $log -ErrorAction SilentlyContinue; throw "本地服务没有启动" }
+          $books = Invoke-RestMethod http://127.0.0.1:18790/api/books
+          if (@($books).Count -lt 1) { throw "示例书没有放到书架" }
+          Start-Sleep 8
+          $text = Get-Content $log -Raw -ErrorAction SilentlyContinue
+          Write-Host $text
+          if ($p.HasExited) { throw "应用提前退出了" }
+          if ($text -match "Traceback") { throw "日志里有报错" }
+          Stop-Process -Id $p.Id -Force
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/*-setup.exe
+
+  release:
+    needs: [build-mac, build-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${RAW_VERSION#v}"
+          TAG="v$VERSION"
+          ls -la out
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" out/* --clobber
+          else
+            gh release create "$TAG" out/* --target "$GITHUB_SHA" \
+              --title "智读伴侣 $VERSION" --notes-file .github/RELEASE_NOTES.md
+          fi

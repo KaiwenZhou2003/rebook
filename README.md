@@ -4,9 +4,18 @@
 
 <p align="center">一个在你自己电脑上运行的 AI 读书伴侣：帮你找到值得读的经典，按层读懂一本书，读原文时随时问 AI。</p>
 
-## 下载安装（Mac）
+## 下载安装
 
-1. 到 [Releases](https://github.com/KaiwenZhou2003/rebook/releases/latest) 下载最新的 `rebook-版本号-arm64.dmg`。
+到 [Releases](https://github.com/KaiwenZhou2003/rebook/releases/latest) 下载最新版本：
+
+| 系统 | 下载哪个文件 |
+|---|---|
+| Mac（Apple 芯片） | `rebook-版本号-arm64.dmg` |
+| Windows 10 / 11（64 位） | `rebook-版本号-windows-x64-setup.exe` |
+
+### Mac
+
+1. 下载 dmg。
 2. 双击打开 dmg，把「智读伴侣」拖进「应用程序」文件夹。
 3. **第一次打开**：因为这个应用没有经过苹果付费签名，系统会提示"无法验证开发者"或"已损坏"。按下面任一方法处理一次，以后就能正常双击打开：
    - 打开「系统设置 → 隐私与安全性」，拉到最下面，在提到「智读伴侣」的地方点「仍要打开」；
@@ -16,7 +25,15 @@
      ```
 4. 打开后点右上角的「配置模型」，粘贴**你自己的**大模型 API Key（见下文），就可以开始用了。
 
-> 系统要求：macOS 11 及以上，Apple 芯片（M1 / M2 / M3 / M4 …）。暂不支持 Intel 芯片的 Mac 和 Windows，可以按下文「从源码运行」使用。
+> 系统要求：macOS 11 及以上，Apple 芯片（M1 / M2 / M3 / M4 …）。暂不支持 Intel 芯片的 Mac，可以按下文「从源码运行」使用。
+
+### Windows
+
+1. 下载 `rebook-版本号-windows-x64-setup.exe`，双击安装。默认装在当前用户目录下，不需要管理员权限。
+2. **第一次运行**：因为安装程序没有付费的代码签名，Windows 可能弹出蓝色的「Windows 已保护你的电脑」。点「更多信息」→「仍要运行」即可，只需要一次。
+3. 安装完成后从开始菜单或桌面打开「智读伴侣」，点右上角的「配置模型」，粘贴**你自己的**大模型 API Key。
+
+> 系统要求：Windows 10 / 11（64 位）。界面用的是系统自带的 Edge WebView2，Windows 11 和更新过的 Windows 10 都已经有了；如果打开后窗口空白，到微软官网搜索「WebView2 Runtime」安装即可。
 
 ## 准备 API Key
 
@@ -26,9 +43,11 @@
 
 ## 你的数据都在你自己的电脑上
 
-- 书架、解读、笔记、阅读进度、对话记录和 API Key 都只保存在本机：`~/Library/Application Support/rebook/`（在访达里按 ⇧⌘G 粘贴这个路径就能打开）。
+- 书架、解读、笔记、阅读进度、对话记录和 API Key 都只保存在本机：
+  - Mac：`~/Library/Application Support/rebook/`（在访达里按 ⇧⌘G 粘贴这个路径就能打开）
+  - Windows：`%APPDATA%\rebook\`（粘贴到文件资源管理器的地址栏就能打开）
 - API Key 只会发给你选的那家大模型厂商，不会发到其他任何地方。
-- 卸载：把「智读伴侣」拖进废纸篓；想连数据一起删，再删掉上面这个文件夹。
+- 卸载：Mac 把「智读伴侣」拖进废纸篓；Windows 在「设置 → 应用」里卸载。想连数据一起删，再删掉上面这个文件夹。
 
 ## 能做什么
 
@@ -69,12 +88,24 @@
 - **豆瓣评分、评价人数、封面、豆瓣链接**：每次都从豆瓣实时查询，不用模型给的数字（模型会编评分）。豆瓣偶尔会对频繁请求返回验证页，这时评分或封面会暂时空着，程序不会去绕过它的验证，封面会显示成文字封面。
 - **找书耗时**：实测约 1~2 分钟；**一个领域的书单**：实测约 3~5 分钟（只生成一次，之后直接读取）；**生成一本书的解读**：实测约 5 分钟。
 
-## 从源码运行（macOS / Linux，需要 Python 3.10+）
+## 从源码运行（需要 Python 3.10+）
+
+macOS / Linux：
 
 ```bash
 git clone https://github.com/KaiwenZhou2003/rebook.git
 cd rebook
 ./run.sh
+```
+
+Windows（PowerShell）：
+
+```powershell
+git clone https://github.com/KaiwenZhou2003/rebook.git
+cd rebook
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\uvicorn app.main:app --port 8790
 ```
 
 然后用浏览器打开 http://localhost:8790 。从源码运行时，数据在项目下的 `data/`，配置在项目根目录的 `.env`（也可以照着 `.env.example` 手动填写）。删掉示例书后想放回去：
@@ -83,13 +114,16 @@ cd rebook
 .venv/bin/python -m scripts.seed_demo
 ```
 
-## 自己打包 Mac 应用
+## 打包和发布
+
+推一个版本标签，GitHub Actions 会在云端分别打出 Mac 的 dmg 和 Windows 的安装程序，各自试运行一次，再自动上传到 Releases（见 `.github/workflows/release.yml`）：
 
 ```bash
-scripts/build_mac.sh 1.0.0
+git tag v1.2.0
+git push origin v1.2.0
 ```
 
-生成 `dist/rebook-1.0.0-arm64.dmg`。图标的源文件是 `assets/make_icon.py`。
+也可以在本机打包：Mac 运行 `scripts/build_mac.sh 1.2.0`；Windows 先安装 [Inno Setup 6](https://jrsoftware.org/isinfo.php)，再在 PowerShell 里运行 `scripts\build_windows.ps1 1.2.0`。安装包都生成在 `dist/` 下。图标的源文件是 `assets/make_icon.py`。
 
 ## 目录
 
@@ -104,9 +138,12 @@ app/retrieval.py 问这本书时，在原文里检索相关段落（本地 BM25�
 app/douban.py  从豆瓣查真实评分、封面和链接
 app/covers.py  豆瓣没收录的书，从 Open Library 找封面
 static/        前端页面
-launcher.py    Mac 应用入口（原生窗口 + 后台本地服务）
+launcher.py    桌面应用入口（原生窗口 + 后台本地服务）
 app/paths.py   数据和配置放在哪里
-scripts/build_mac.sh 打包 Mac 应用
+rebook.spec    PyInstaller 打包配置（Mac / Windows 共用）
+scripts/build_mac.sh      打包 Mac 应用
+scripts/build_windows.ps1 打包 Windows 安装程序
+installer/     Windows 安装程序配置（Inno Setup）
 assets/        应用图标
 data/          从源码运行时的本地数据（SQLite 数据库和导入的原文）
 ```
