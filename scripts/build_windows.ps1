@@ -25,11 +25,11 @@ $env:REBOOK_VERSION = $Version
 & $py -m PyInstaller --noconfirm --clean --log-level WARN --distpath "$work\dist" --workpath "$work\pyi" rebook.spec
 Check "PyInstaller 打包"
 
-# 2. 安装程序的简体中文界面（Inno Setup 官方仓库里的社区翻译；下载失败就用英文界面）
+# 2. 安装程序的简体中文界面（Inno Setup 官方仓库里的语言文件；下载失败就用英文界面）
 if (-not (Test-Path installer\ChineseSimplified.isl)) {
   try {
     Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 -OutFile installer\ChineseSimplified.isl `
-      https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/ChineseSimplified.isl
+      https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/ChineseSimplified.isl
   } catch { Write-Warning "没下载到中文语言文件，安装程序将使用英文界面" }
 }
 
