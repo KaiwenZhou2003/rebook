@@ -189,15 +189,6 @@ main { max-width: 1160px; margin: 0 auto; padding: 28px 32px 80px; }
 .filters { display: flex; gap: 6px; }
 .filters button { border: 1px solid var(--line); background: transparent; padding: 4px 14px; border-radius: 999px; cursor: pointer; font-size: 14px; color: var(--ink-2); }
 .filters button.active { background: var(--ink); border-color: var(--ink); color: #fff; }
-.review-card {
-  padding: 20px 24px; margin-bottom: 26px; border-radius: var(--radius);
-  background: linear-gradient(135deg, #2f5d50, #3f7564); color: #fff; box-shadow: var(--shadow);
-}
-.review-card .lbl { font-size: 12px; letter-spacing: 2px; opacity: .75; }
-.review-card h3 { font-family: var(--serif); font-size: 21px; margin: 6px 0; }
-.review-card p { margin: 4px 0; opacity: .92; }
-.review-card .hook { margin-top: 10px; padding: 8px 12px; background: rgba(255,255,255,.12); border-radius: 8px; font-size: 14px; }
-.review-card a { color: #fff; opacity: .85; font-size: 13px; }
 
 .add-form {
   display: flex; gap: 8px; flex-wrap: wrap; padding: 14px; margin-bottom: 20px;

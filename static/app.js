@@ -699,20 +699,13 @@ let shelfFilter = "all";
 
 async function renderShelf() {
   $app.innerHTML = `<div class="loading"><div class="spinner"></div></div>`;
-  const [books, rev] = await Promise.all([refreshShelf(), api("/api/review").catch(() => null)]);
+  const books = await refreshShelf();
 
   const counts = { all: books.length, want: 0, reading: 0, done: 0 };
   books.forEach((b) => counts[b.status]++);
   const shown = shelfFilter === "all" ? books : books.filter((b) => b.status === shelfFilter);
 
   $app.innerHTML = `
-    ${rev ? `<div class="review-card">
-        <div class="lbl">${rev.kind === "weread" ? "今日回顾 · 你在微信读书划过的一句" : "今日回顾"} · 来自《${esc(rev.book_title)}》</div>
-        <h3>${esc(rev.idea.title)}</h3>
-        <p>${esc(rev.idea.idea)}</p>
-        ${rev.idea.hook ? `<div class="hook">💡 ${esc(rev.idea.hook)}</div>` : ""}
-        <p style="margin-top:10px"><a href="#/book/${rev.book_id}">回到这本书 →</a></p>
-      </div>` : ""}
     <div class="shelf-head">
       <div class="filters">
         ${[["all", "全部"], ["reading", "在读"], ["want", "想读"], ["done", "读完"]].map(([k, v]) =>
