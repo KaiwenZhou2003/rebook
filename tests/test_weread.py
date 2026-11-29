@@ -44,7 +44,7 @@ def fake_post(url, json=None, headers=None, **kw):
             {"bookId": "MP_WXS_1", "title": "某公众号"}], "albums": [], "bookCount": 4}
     elif a == "/book/getprogress":
         prog = {"111": 40, "222": 100, "333": 100, "444": 5}[json["bookId"]]
-        body = {"book": {"progress": prog, "recordReadingTime": 7380, "updateTime": 1764000000,
+        body = {"book": {"progress": prog, "readingTime": 7380, "recordReadingTime": 0, "updateTime": 1764000000,
                          **({"finishTime": 1763000000} if prog == 100 else {})}}
     elif a == "/book/bookmarklist":
         if json["bookId"] == "111":

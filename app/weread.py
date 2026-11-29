@@ -137,10 +137,11 @@ def _same_author(a: str, b: str) -> bool:
 
 
 # ---------------------------------------------------------------- 同步
-def _status_from(progress: int | None, finished: bool) -> str:
+def _status_from(progress: int | None, finished: bool, seconds: int | None = None) -> str:
     if finished or (progress or 0) >= 100:
         return "done"
-    return "reading" if (progress or 0) > 0 else "want"
+    # 进度显示 0% 但已经读了几分钟的书（比如只看了前言），也算「在读」
+    return "reading" if (progress or 0) > 0 or (seconds or 0) >= 300 else "want"
 
 
 _RANK = {"want": 0, "reading": 1, "done": 2}
@@ -216,7 +217,8 @@ def _save_book(item: dict, got: dict, index: dict, by_title: dict, ignored: set)
     finished = bool(item.get("finishReading") or nb.get("markedStatus") == 1 or prog.get("finishTime"))
     info = {
         "progress": progress, "finished": finished,
-        "reading_seconds": prog.get("recordReadingTime"),
+        # 文档写的是 recordReadingTime，实测一直是 0，真正的累计时长在 readingTime（秒）
+        "reading_seconds": max(prog.get("readingTime") or 0, prog.get("recordReadingTime") or 0) or None,
         "last_read": prog.get("updateTime") or item.get("readUpdateTime"),
         "finish_time": prog.get("finishTime"),
         "reader_link": item.get("readerLink") or "", "deep_link": item.get("deepLink") or "",
@@ -225,7 +227,7 @@ def _save_book(item: dict, got: dict, index: dict, by_title: dict, ignored: set)
         "on_weread_shelf": not item.get("_notes_only"),
         "synced_at": time.time(),
     }
-    status = _status_from(progress, finished)
+    status = _status_from(progress, finished, info["reading_seconds"])
     title, author, cover = (item.get("title") or "").strip(), (item.get("author") or "").strip(), item.get("cover") or ""
     if not title:
         return "skipped"

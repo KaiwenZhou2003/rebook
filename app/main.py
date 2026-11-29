@@ -125,10 +125,25 @@ async def cover(url: str):
                 r = await client.get(url)
         except httpx.HTTPError:
             raise HTTPException(502, "封面获取失败")
-        if r.status_code != 200 or not r.headers.get("content-type", "").startswith("image/") or len(r.content) < 500:
+        # 有的图床（如 res.weread.qq.com）把图片标成 application/octet-stream，按文件头判断
+        if r.status_code != 200 or len(r.content) < 500 or not (
+                r.headers.get("content-type", "").startswith("image/") or _image_type(r.content)):
             raise HTTPException(404, "没有封面")
         path.write_bytes(r.content)
-    return Response(path.read_bytes(), media_type="image/jpeg", headers={"Cache-Control": "max-age=604800"})
+    data = path.read_bytes()
+    return Response(data, media_type=_image_type(data) or "image/jpeg", headers={"Cache-Control": "max-age=604800"})
+
+
+def _image_type(data: bytes) -> str:
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    return ""
 
 
 # ---------------------------------------------------------------- 豆瓣热门短评
@@ -603,7 +618,7 @@ def review():
         if b.get("weread_id"):
             for n in db.list_weread_notes(b["id"]):
                 text = (n["mark_text"] or "").strip()
-                if 12 <= len(text) <= 300:
+                if 6 <= len(text) <= 400:
                     marks.append({"book_id": b["id"], "book_title": b["title"], "kind": "weread", "idea": {
                         "title": n["chapter_title"] or "你在微信读书划过的一句", "idea": text,
                         "hook": (n["content"] or "").strip()}})
