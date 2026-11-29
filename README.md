@@ -4,6 +4,23 @@
 
 <p align="center">一个在你自己电脑上运行的 AI 读书伴侣：帮你找到值得读的经典，按层读懂一本书，读原文时随时问 AI。</p>
 
+## 界面一览
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/discover.jpg" alt="发现好书"><p align="center"><b>发现好书</b>：说出兴趣或困惑，AI 帮你挑经典</p></td>
+    <td width="50%"><img src="docs/screenshots/domains.jpg" alt="领域书单"><p align="center"><b>领域书单</b>：13 个领域，每个领域的公认经典</p></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/domain-detail.jpg" alt="领域详情"><p align="center"><b>书单详情</b>：按难度分组，豆瓣评分和短评实时核对</p></td>
+    <td width="50%"><img src="docs/screenshots/book.jpg" alt="书籍页"><p align="center"><b>书籍页</b>：导入 EPUB 后基于原文生成分层解读</p></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/reader.jpg" alt="阅读器"><p align="center"><b>读原文</b>：双页排版的电子书阅读器</p></td>
+    <td width="50%"><img src="docs/screenshots/ask-ai.jpg" alt="问 AI"><p align="center"><b>问 AI</b>：选中一段原文直接提问，回答标出处</p></td>
+  </tr>
+</table>
+
 ## 下载安装
 
 到 [Releases](https://github.com/KaiwenZhou2003/rebook/releases/latest) 下载最新版本：
@@ -53,7 +70,8 @@
 
 1. **发现好书**：随便输入一个主题、困惑或关键词，AI 先揣摩你的真实意图，再挑出这个领域公认的经典，评分和封面从豆瓣实时核对。结果按「入门经典 / 核心经典 / 进阶深读 / 跨界视角」分组，每本书一张卡片，附一条最重要的推荐理由。「跨界视角」专门用来帮你跳出原来的圈子。
 2. **领域书单**：经济学、金融、商业、心理、哲学、历史、社会、数学与物理、生命科学、计算机、人工智能、前沿科技、超级个体共 13 个领域，每个领域挑出公认最经典、推荐最多的书（约 12 本，可以「再推荐 6 本」继续补充），按子方向筛选。用来补全知识地图、跳出信息茧房。
-3. **书架**：分「想读 / 在读 / 读完」三种状态。每天会从你读过的书里挑一个观点出来回顾。
+3. **书架**：分「想读 / 在读 / 读完」三种状态，只放书，干净清爽。
+   - **导入微信读书**：点书架上的「📗 微信读书」，按提示粘贴你在微信读书里生成的 API Key，就能把微信读书的书架、阅读进度、累计阅读时长、划线和想法一起导进来。之后随时可以再点一次「同步」更新；这个 Key 同样只存在你的电脑上，随时可以断开。
 4. **分层解读**：任何一张书卡片点「看概览」都能进入，只是看看不会放上书架。不用读原文，按层领会一本书，在任何一层都可以停下：
 
 | 层 | 内容 | 用时 |
@@ -123,7 +141,7 @@ git tag v1.2.0
 git push origin v1.2.0
 ```
 
-也可以在本机打包：Mac 运行 `scripts/build_mac.sh 1.2.0`；Windows 先安装 [Inno Setup 6](https://jrsoftware.org/isinfo.php)，再在 PowerShell 里运行 `scripts\build_windows.ps1 1.2.0`。安装包都生成在 `dist/` 下。图标的源文件是 `assets/make_icon.py`。
+也可以在本机打包：Mac 运行 `scripts/build_mac.sh 1.2.0`；Windows 先安装 [Inno Setup 6](https://jrsoftware.org/isinfo.php)，再在 PowerShell 里运行 `scripts\build_windows.ps1 1.2.0`。安装包都生成在 `dist/` 下。图标的源文件是 `assets/make_icon.py`，改完后运行 `sh assets/render_icons.sh` 重新生成 PNG 和 ICO。
 
 ## 目录
 
@@ -136,6 +154,7 @@ app/epub.py    EPUB 解析
 app/book.py    原文的章节/段落结构（阅读器、检索、原文链接共用）
 app/retrieval.py 问这本书时，在原文里检索相关段落（本地 BM25）；给解读内容定位原文位置
 app/douban.py  从豆瓣查真实评分、封面和链接
+app/weread.py  导入微信读书（官方 Agent API）
 app/covers.py  豆瓣没收录的书，从 Open Library 找封面
 static/        前端页面
 launcher.py    桌面应用入口（原生窗口 + 后台本地服务）
@@ -145,5 +164,6 @@ scripts/build_mac.sh      打包 Mac 应用
 scripts/build_windows.ps1 打包 Windows 安装程序
 installer/     Windows 安装程序配置（Inno Setup）
 assets/        应用图标
+docs/screenshots/ README 里的界面截图
 data/          从源码运行时的本地数据（SQLite 数据库和导入的原文）
 ```
